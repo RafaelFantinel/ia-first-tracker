@@ -85,6 +85,10 @@ async function developerLevel(tx: Tx, squadId: string, userId: string) {
   return m.level;
 }
 
+function requireLeadReview(role: Role) {
+  if (role !== "tech_lead") throw new ApiError("FORBIDDEN", "Só o tech lead marca o plano como revisado.");
+}
+
 /** Trava a história, para que dois cliques simultâneos não gravem a mesma transição. */
 async function lockStory(tx: Tx, storyId: string) {
   const [story] = await tx.select().from(t.stories).where(eq(t.stories.id, storyId)).for("update");
@@ -165,6 +169,7 @@ async function record(tx: Tx, user: SessionUser, role: Role, storyId: string, in
 export async function createStory(user: SessionUser, squadId: string, input: z.infer<typeof storyBody>) {
   const role = await requireMember(user.id, squadId);
   const { startNow, ...fields } = input;
+  if (fields.planReviewedByLead) requireLeadReview(role);
   return db().transaction(async (tx) => {
     const level = await developerLevel(tx, squadId, fields.developerId);
     const [story] = await tx.insert(t.stories).values({ ...fields, squadId, developerLevel: level }).returning();
@@ -182,7 +187,8 @@ async function access(user: SessionUser, storyId: string) {
 }
 
 export async function updateStory(user: SessionUser, storyId: string, patch: z.infer<typeof storyPatch>) {
-  const { story } = await access(user, storyId);
+  const { story, role } = await access(user, storyId);
+  if ((patch.planReviewedByLead ?? story.planReviewedByLead) !== story.planReviewedByLead) requireLeadReview(role);
   return db().transaction(async (tx) => {
     // O nível é uma foto da época: só muda se a história trocar de dev.
     const swap = patch.developerId && patch.developerId !== story.developerId;

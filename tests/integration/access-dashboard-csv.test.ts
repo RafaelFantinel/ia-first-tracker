@@ -3,7 +3,10 @@ import { POST as logoutRoute } from "@/app/api/auth/logout/route";
 import { GET as meRoute } from "@/app/api/me/route";
 import { DELETE as demoDelete, POST as demoPost } from "@/app/api/squads/demo/route";
 import { POST as squadsRoute } from "@/app/api/squads/route";
-import { GET as membersGet, POST as membersPost } from "@/app/api/squads/[squadId]/members/route";
+import { GET as membersGet } from "@/app/api/squads/[squadId]/members/route";
+import { DELETE as memberDelete } from "@/app/api/squads/[squadId]/members/[userId]/route";
+import { GET as invitesGet, POST as invitesPost } from "@/app/api/squads/[squadId]/invites/route";
+import { DELETE as inviteDelete } from "@/app/api/squads/[squadId]/invites/[inviteId]/route";
 import { GET as periodsGet, POST as periodsPost } from "@/app/api/squads/[squadId]/periods/route";
 import { GET as boardRoute } from "@/app/api/squads/[squadId]/stories/route";
 import { GET as dashboardRoute } from "@/app/api/squads/[squadId]/dashboard/route";
@@ -75,7 +78,9 @@ describe("isolamento entre squads", () => {
       [boardRoute, { params: p }], [dashboardRoute, { params: p }], [compareRoute, { params: p }],
       [weeklyRoute, { params: p }], [storiesCsv, { params: p }], [eventsCsv, { params: p }], [weeklyCsv, { params: p }],
       [membersGet, { params: p }], [periodsGet, { params: p }], [periodsPost, { params: p, body: period }],
-      [membersPost, { params: p, body: { name: "x", email: "x@test.local", role: "dev" } }],
+      [memberDelete, { params: { ...p, userId: s.dev.id }, method: "DELETE" }],
+      [invitesGet, { params: p }], [invitesPost, { params: p, body: { name: "x", role: "dev" } }],
+      [inviteDelete, { params: { ...p, inviteId: s.id }, method: "DELETE" }],
       [eventsGet, { params: st }], [storyPatch, { params: st, body: { title: "invadida" }, method: "PATCH" }],
       [cancelRoute, { params: st, body: {} }],
       [invalidateRoute, { params: { ...st, eventId }, body: { reason: "x" } }],
@@ -94,19 +99,9 @@ describe("isolamento entre squads", () => {
 });
 
 describe("squad, membros e períodos", () => {
-  it("quem cria a squad vira tech lead e adiciona pessoas", async () => {
+  it("quem cria a squad vira tech lead", async () => {
     const created = await call(squadsRoute, { as: s.dev, body: { name: "Nova" } });
-    const p = { squadId: created.json.id };
     expect(created.json.role).toBe("tech_lead");
-    const email = `novo-${created.json.id}@test.local`;
-    const add = (body: unknown) => call(membersPost, { as: s.dev, params: p, body });
-    expect((await add({ name: "N", email, role: "qa" })).json.error.details[0].path).toBe("password");
-    expect((await add({ name: "N", email, role: "qa", password: "inicial-123" })).status).toBe(201);
-    expect((await login(email, "inicial-123")).status).toBe(200);
-    // Vincular usuário existente nunca troca a senha dele.
-    expect((await add({ name: "N", email: s.qa.email, role: "qa", password: "sequestro-1" })).status).toBe(201);
-    expect((await login(s.qa.email, "sequestro-1")).status).toBe(401);
-    expect((await add({ name: "N", email, role: "qa" })).json.error.details[0].path).toBe("email");
   });
 
   it("só o tech lead gerencia membros e períodos", async () => {

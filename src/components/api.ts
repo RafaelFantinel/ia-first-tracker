@@ -27,7 +27,7 @@ export async function api<T>(url: string, init: { method?: string; body?: unknow
     throw new RequestError("Sem conexão com o servidor. Tente de novo.", {});
   }
   if (res.ok) return res.json();
-  if (res.status === 401 && location.pathname !== "/login") location.href = "/login";
+  if (res.status === 401 && !["/login", "/convite"].includes(location.pathname)) location.href = "/login";
   const error = (await res.json().catch(() => null))?.error;
   const details: { path: string; message: string }[] = Array.isArray(error?.details) ? error.details : [];
   throw new RequestError(error?.message ?? "Erro inesperado.", Object.fromEntries(details.map((d) => [d.path, d.message])));

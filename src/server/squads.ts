@@ -4,8 +4,7 @@ import { db } from "../db";
 import * as t from "../db/schema";
 import { requireMember, type SessionUser } from "./auth";
 import { ApiError } from "./http";
-import { hashPassword } from "./password";
-import type { memberBody, periodBody } from "./schemas";
+import type { periodBody } from "./schemas";
 
 export async function createSquad(user: SessionUser, name: string) {
   return db().transaction(async (tx) => {
@@ -32,28 +31,28 @@ export async function members(user: SessionUser, squadId: string) {
 }
 export type Member = Awaited<ReturnType<typeof members>>[number];
 
-/** Vincula usuário existente (sem tocar em nome ou senha) ou cria um novo com senha inicial. */
-export async function addMember(user: SessionUser, squadId: string, input: z.infer<typeof memberBody>) {
-  await requireMember(user.id, squadId, "tech_lead");
-  const passwordHash = input.password ? await hashPassword(input.password) : null;
-  const invalid = (path: string, message: string) =>
-    new ApiError("VALIDATION_ERROR", "Dados inválidos.", [{ path, message }]);
+/** Quem o tech lead remove, ou quem sai, perde o acesso na hora; o histórico das histórias fica. */
+export async function removeMember(user: SessionUser, squadId: string, userId: string) {
+  const role = await requireMember(user.id, squadId);
+  if (role !== "tech_lead" && userId !== user.id) {
+    throw new ApiError("FORBIDDEN", "Só o tech lead pode remover outras pessoas.");
+  }
   return db().transaction(async (tx) => {
-    let [found] = await tx.select({ id: t.users.id }).from(t.users).where(eq(t.users.email, input.email));
-    if (!found) {
-      if (!passwordHash) throw invalid("password", "Usuário novo precisa de senha inicial");
-      [found] = await tx
-        .insert(t.users)
-        .values({ name: input.name, email: input.email, passwordHash })
-        .returning({ id: t.users.id });
+    // Trava a squad: dois tech leads saindo ao mesmo tempo a deixariam sem nenhum.
+    await tx.select({ id: t.squads.id }).from(t.squads).where(eq(t.squads.id, squadId)).for("update");
+    const list = await tx.select().from(t.squadMembers).where(eq(t.squadMembers.squadId, squadId));
+    const target = list.find((m) => m.userId === userId);
+    if (!target) throw new ApiError("NOT_FOUND", "Não encontrado.");
+    if (target.role === "tech_lead" && list.filter((m) => m.role === "tech_lead").length === 1) {
+      throw new ApiError("VALIDATION_ERROR", "A squad precisa de um tech lead. Convide outro antes de remover este.");
     }
-    const added = await tx
-      .insert(t.squadMembers)
-      .values({ squadId, userId: found!.id, role: input.role, developerLevel: input.developerLevel ?? null })
-      .onConflictDoNothing()
-      .returning();
-    if (!added.length) throw invalid("email", "Esta pessoa já é membro da squad");
-    return added[0]!;
+    await tx
+      .delete(t.squadMembers)
+      .where(and(eq(t.squadMembers.squadId, squadId), eq(t.squadMembers.userId, userId)));
+    await tx
+      .delete(t.squadInvites)
+      .where(and(eq(t.squadInvites.squadId, squadId), eq(t.squadInvites.createdBy, userId)));
+    return { ok: true };
   });
 }
 

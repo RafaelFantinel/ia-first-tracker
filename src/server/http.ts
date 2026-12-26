@@ -74,6 +74,9 @@ export function route<P extends Record<string, string>>(
   };
 }
 
+/** Preenchido pelo proxy da hospedagem; vazio em uso local. */
+export const clientIp = (req: Request) => req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+
 export async function body<T extends z.ZodType>(req: Request, schema: T): Promise<z.infer<T>> {
   let json: unknown;
   try {

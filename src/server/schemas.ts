@@ -15,14 +15,21 @@ const password = z
 export const loginBody = z.object({ email: z.string().trim().max(200), password: z.string().max(200) });
 export const squadBody = z.object({ name: text(80) });
 
-export const memberBody = z
-  .object({
-    name: text(80),
-    email: z.email().max(200).transform((e) => e.toLowerCase()),
-    role: z.enum(c.ROLES),
-    developerLevel: optional(z.enum(c.LEVELS)),
-    password: optional(password),
-  });
+export const inviteBody = z.object({
+  name: text(80),
+  role: z.enum(c.ROLES),
+  developerLevel: optional(z.enum(c.LEVELS)),
+});
+const token = z.string().max(100);
+export const tokenBody = z.object({ token });
+export const acceptBody = z.object({
+  token,
+  /** Só para quem ainda não tem conta; com sessão ativa, é ignorado. */
+  account: z
+    .object({ name: text(80), email: z.email("E-mail inválido").max(200).transform((e) => e.toLowerCase()), password })
+    .optional(),
+});
+export const passwordBody = z.object({ currentPassword: z.string().max(200), newPassword: password });
 
 export const periodBody = z
   .object({ name: text(80), kind: z.enum(c.PERIOD_KINDS), startsOn: day, endsOn: day })

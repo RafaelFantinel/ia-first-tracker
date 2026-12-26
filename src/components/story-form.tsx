@@ -89,7 +89,7 @@ export function StoryForm({
               </datalist>
             </Field>
             <Check label="Tem evidência de teste" checked={evidence} onChange={setEvidence} />
-            <Check label="Plano revisado pelo tech lead" checked={plan} onChange={setPlan} />
+            {squad.role === "tech_lead" && <Check label="Plano revisado pelo tech lead" checked={plan} onChange={setPlan} />}
           </div>
         </details>
         <ErrorNote>{error?.message ?? membersError}</ErrorNote>

@@ -68,7 +68,10 @@ export const loginAttempts = pgTable(
     ipHash: text("ip_hash").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("login_attempts_email_idx").on(t.emailHash, t.createdAt)],
+  (t) => [
+    index("login_attempts_email_idx").on(t.emailHash, t.createdAt),
+    index("login_attempts_ip_idx").on(t.ipHash, t.createdAt),
+  ],
 );
 
 export const squadMembers = pgTable(
@@ -81,6 +84,24 @@ export const squadMembers = pgTable(
     developerLevel: levelEnum("developer_level"),
   },
   (t) => [primaryKey({ columns: [t.squadId, t.userId] }), index("squad_members_user_idx").on(t.userId)],
+);
+
+/** Convite de uso único: a linha some quando é aceito ou cancelado. */
+export const squadInvites = pgTable(
+  "squad_invites",
+  {
+    id: id(),
+    squadId: uuid("squad_id").notNull().references(() => squads.id, { onDelete: "cascade" }),
+    /** SHA-256 do token; o token em si só existe no link. */
+    tokenHash: text("token_hash").notNull().unique(),
+    name: text("name").notNull(),
+    role: roleEnum("role").notNull(),
+    developerLevel: levelEnum("developer_level"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    expiresAt: ts("expires_at").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("squad_invites_squad_idx").on(t.squadId)],
 );
 
 export const stories = pgTable(

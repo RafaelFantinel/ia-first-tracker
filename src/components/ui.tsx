@@ -34,6 +34,13 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
   );
 }
 
+export const Options = ({ labels }: { labels: Record<string, string> }) =>
+  Object.entries(labels).map(([v, l]) => (
+    <option key={v} value={v}>
+      {l}
+    </option>
+  ));
+
 export function Pills<T extends string>({
   legend, name, options, value, onChange, error,
 }: {
@@ -63,10 +70,17 @@ export function Pills<T extends string>({
   );
 }
 
-export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+export function Check({
+  label, checked, onChange, disabled,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}) {
   return (
-    <label className="flex cursor-pointer items-center gap-2">
-      <input type="checkbox" className="size-4 accent-accent" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    <label className="flex cursor-pointer items-center gap-2 has-disabled:cursor-default">
+      <input type="checkbox" className="size-4 accent-accent" disabled={disabled} checked={checked} onChange={(e) => onChange(e.target.checked)} />
       {label}
     </label>
   );

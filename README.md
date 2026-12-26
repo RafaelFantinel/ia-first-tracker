@@ -55,7 +55,7 @@ No site publicado, a aba **Squad** tem um botão que cria uma squad `[DEMO]` sep
 USER_PASSWORD='uma-senha-forte' npm run user:create -- "Seu Nome" voce@empresa.com
 ```
 
-Entre no sistema, crie a squad (você vira o tech lead) e, na aba **Squad**, adicione as pessoas e os períodos de linha de base e piloto. Em produção use `npm run build && npm start` atrás de HTTPS: o cookie de sessão é `Secure`.
+Entre no sistema, crie a squad (você vira o tech lead) e, na aba **Squad**, convide as pessoas e cadastre os períodos de linha de base e piloto. Em produção use `npm run build && npm start` atrás de HTTPS: o cookie de sessão é `Secure`.
 
 ## Publicar de graça (Vercel + Neon)
 
@@ -102,6 +102,13 @@ Os testes de integração **apagam e recriam** o banco de `TEST_DATABASE_URL`, c
 - **Desfazer**, logo após mover, invalida o evento com o motivo "Desfeito no quadro"; ele continua no histórico.
 - **Clicar** no card abre a história em um popup, com campos que salvam sozinhos. O endereço ganha `?story=`, então o link pode ser compartilhado.
 
+## Pessoas e acesso
+
+- O tech lead gera um **convite**: link de uso único, válido por 7 dias. A pessoa cria a própria senha ou entra com a conta que já tem. O vínculo nasce do link, nunca do e-mail, porque o sistema não verifica quem é o dono de um e-mail.
+- **Remover** alguém corta o acesso na hora; as histórias e os eventos dela ficam. Convites pendentes de um tech lead removido deixam de valer.
+- **Trocar senha** exige a atual e desconecta os outros aparelhos.
+- Tentativas com senha são limitadas a cada 15 minutos: 10 por e-mail e origem, 50 por origem e 100 por e-mail.
+
 ## Eventos
 
 `story_events` é a fonte da verdade e `stories.status` é cache, recalculado na mesma transação, com a história travada.
@@ -114,11 +121,11 @@ Os testes de integração **apagam e recriam** o banco de `TEST_DATABASE_URL`, c
 |---|---|
 | Dev | iniciar dev, abrir PR, enviar ao QA, defeito, cancelar |
 | QA | iniciar QA, devolver, aprovar, defeito |
-| Tech lead | tudo, além de gerenciar pessoas e períodos |
+| Tech lead | tudo, além de gerenciar pessoas e períodos e marcar "Plano revisado" |
 
 ## API
 
-Rotas em `src/app/api`. Além das previstas na especificação, existem `GET/POST /api/squads/{id}/members`, `GET/POST /api/squads/{id}/periods`, `POST/DELETE /api/squads/demo` e `DELETE /api/squads/{id}/periods/{periodId}`.
+Rotas em `src/app/api`. Além das previstas na especificação, existem `GET /api/squads/{id}/members`, `DELETE /api/squads/{id}/members/{userId}`, `GET/POST /api/squads/{id}/invites`, `DELETE /api/squads/{id}/invites/{inviteId}`, `POST /api/invites/preview`, `POST /api/invites/accept`, `POST /api/me/password`, `GET/POST /api/squads/{id}/periods`, `POST/DELETE /api/squads/demo` e `DELETE /api/squads/{id}/periods/{periodId}`.
 
 - Filtros de dashboard, quadro e CSV: `from`, `to`, `developerId`, `level`, `demandType`, `complexity`, `skill` (`__none__` = sem skill). A comparação usa `baselineId` e `pilotId` no lugar das datas.
 - Erros: `{ "error": { "code", "message", "details" } }`. Quem não é da squad recebe 404, para não revelar que ela existe.
@@ -143,5 +150,5 @@ Nenhuma integração externa existe no MVP.
 
 ## Limitações conhecidas
 
-- Não há troca nem recuperação de senha, nem edição ou remoção de membros pela tela.
+- Não há recuperação de senha esquecida (o sistema não envia e-mail) nem edição de papel ou nível: para mudar o papel, remova a pessoa e convide de novo.
 - As métricas são calculadas em memória a cada consulta. Serve bem para milhares de histórias por squad, não para centenas de milhares.

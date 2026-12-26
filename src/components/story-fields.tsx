@@ -73,7 +73,11 @@ export function StoryFields({
 }) {
   const { squad } = useSquad();
   const { data } = useApi<{ members: Member[] }>(`/api/squads/${squad.id}/members`);
-  const devs = data?.members.filter((m) => m.role !== "qa") ?? [{ userId: story.developerId, name: story.developerName }];
+  const members = data?.members.filter((m) => m.role !== "qa") ?? [];
+  // Quem saiu da squad continua como dev das histórias que fez.
+  const devs = members.some((m) => m.userId === story.developerId)
+    ? members
+    : [{ userId: story.developerId, name: story.developerName }, ...members];
 
   const text = (key: "externalKey" | "externalUrl" | "prUrl" | "skillUsed", label: string, extra: { type?: string; maxLength: number; placeholder?: string }) => (
     <Row label={label} link={extra.type === "url" ? story[key] : null}>
@@ -117,6 +121,7 @@ export function StoryFields({
         <Check
           label="Plano revisado pelo tech lead"
           checked={story.planReviewedByLead}
+          disabled={squad.role !== "tech_lead"}
           onChange={(v) => save({ planReviewedByLead: v })}
         />
         {(errors.hasTestEvidence || errors.planReviewedByLead) && (

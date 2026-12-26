@@ -9,7 +9,7 @@ export default async function Home() {
   return (
     <main className="mx-auto max-w-sm p-6 pt-24">
       <h1 className="mb-1 text-xl font-semibold">Crie sua squad</h1>
-      <p className="mb-4 text-muted">Você será o tech lead e poderá adicionar as outras pessoas.</p>
+      <p className="mb-4 text-muted">Você será o tech lead e poderá convidar as outras pessoas.</p>
       <NewSquad />
       <div className="mt-8 border-t border-line pt-4">
         <DemoSquad exists={false} />

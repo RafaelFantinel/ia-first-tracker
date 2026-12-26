@@ -1,12 +1,15 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import { ROLE_LABEL } from "@/domain/constants";
+import { AccountDialog } from "./account-dialog";
 import { api } from "./api";
 import { useSquad } from "./squad-context";
 
 export function SquadHeader({ squads }: { squads: { id: string; name: string }[] }) {
   const { squad, user } = useSquad();
+  const [account, setAccount] = useState(false);
   const path = usePathname();
   const router = useRouter();
   const base = `/squads/${squad.id}`;
@@ -46,10 +49,13 @@ export function SquadHeader({ squads }: { squads: { id: string; name: string }[]
           </Link>
         ))}
       </nav>
-      <div className="ml-auto flex items-center gap-3 text-muted">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-3 text-muted">
         <span>
           {user.name} · {ROLE_LABEL[squad.role]}
         </span>
+        <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => setAccount(true)}>
+          Trocar senha
+        </button>
         <button
           type="button"
           className="underline underline-offset-2 hover:text-ink"
@@ -61,6 +67,7 @@ export function SquadHeader({ squads }: { squads: { id: string; name: string }[]
           Sair
         </button>
       </div>
+      {account && <AccountDialog onClose={() => setAccount(false)} />}
     </header>
   );
 }
