@@ -1,3 +1,6 @@
+# Tudo local:      docker compose up --build     -> http://localhost:3000
+# Só o banco:      docker compose up -d db       (para usar com npm run dev)
+# Senhas fixas e dados de demonstração: use apenas na sua máquina.
 services:
   db:
     image: postgres:16
@@ -5,7 +8,30 @@ services:
       POSTGRES_USER: tracker
       POSTGRES_PASSWORD: tracker
       POSTGRES_DB: tracker
-    ports: ["127.0.0.1:5432:5432"]
+    ports: ["127.0.0.1:${DB_PORT:-5432}:5432"]
     volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      # Via TCP: na primeira subida o banco reinicia, e o socket responde antes da hora.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "tracker", "-d", "tracker"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build: .
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://tracker:tracker@db:5432/tracker
+      APP_TIMEZONE: America/Sao_Paulo
+      # Local usa HTTP; o Safari recusa cookie "Secure" mesmo em localhost.
+      COOKIE_SECURE: "false"
+      ALLOW_DEMO_SEED: "true"
+    # A demonstração só é criada se ainda não existir: reiniciar não apaga o que você mudou nela.
+    command: sh -c "npm run -s db:migrate && npm run -s db:seed -- --if-missing && exec npm start"
+    ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]
+
 volumes:
   db:

@@ -6,12 +6,32 @@ Next.js 16 + TypeScript, PostgreSQL, Drizzle e Tailwind, em um monólito.
 
 ## Rodar localmente
 
-Requisitos: Node 22+ e PostgreSQL 16 (ou Docker).
+### Com Docker (mais simples)
+
+```bash
+docker compose up --build     # http://localhost:3000
+```
+
+Sobe banco e site, aplica as migrações e cria a demonstração na primeira vez. Os dados ficam no volume `db` e sobrevivem a reinícios.
+
+| Para | Comando |
+|---|---|
+| Rodar em segundo plano | `docker compose up --build -d` |
+| Ver logs | `docker compose logs -f app` |
+| Parar, mantendo os dados | `docker compose down` |
+| Restaurar a demonstração | `docker compose exec app npm run db:seed` |
+| Parar e **apagar todos os dados locais** | `docker compose down -v` |
+
+Porta ocupada? `APP_PORT=3001 DB_PORT=5433 docker compose up --build`. Depois de mudar o código, rode com `--build` de novo; para desenvolver com recarga automática, use a opção abaixo.
+
+### Com Node
+
+Requisitos: Node 22+ e PostgreSQL 16 (ou Docker só para o banco).
 
 ```bash
 npm install
 cp .env.example .env
-docker compose up -d      # pule se já tiver PostgreSQL e ajuste DATABASE_URL
+docker compose up -d db   # pule se já tiver PostgreSQL e ajuste DATABASE_URL
 npm run db:migrate
 npm run db:seed           # dados fictícios
 npm run dev               # http://localhost:3000
