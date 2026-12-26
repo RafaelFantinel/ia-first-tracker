@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EventType, ReturnReason, Severity } from "@/domain/constants";
 import {
-  compare, inPeriod, median, medianStat, percentStat, stalled, storyMetrics, summarize, weekly, weekStart,
+  compare, inPeriod, median, medianStat, percentStat, stageTimes, stalled, storyMetrics, summarize, weekly, weekStart,
   type FactEvent, type StoryFacts,
 } from "@/domain/metrics";
 
@@ -81,6 +81,35 @@ describe("métricas de uma história", () => {
   });
   it("ordena por horário, não por ordem de gravação", () => {
     expect(storyMetrics({ events: events(STRAIGHT).reverse() }).leadTime).toBe(25);
+  });
+});
+
+describe("tempo por etapa", () => {
+  const hoursOf = (steps: Step[], now?: Date) => {
+    const t = stageTimes(events(steps), now)!;
+    return [t.in_dev, t.pr_open, t.qa_queue, t.in_qa, t.returned].map((x) => x.hours);
+  };
+  it("soma as passagens e fecha com o lead time; defeito posterior não conta", () => {
+    const steps: Step[] = [...ONE_RETURN, ["defect_escaped", 500, { severity: "low" }]];
+    expect(hoursOf(steps)).toEqual([10, 2 + 1, 8 + 3, 4 + 2, 6]);
+    expect(hoursOf(steps).reduce((a, b) => a + b)).toBe(storyMetrics(story(steps)).leadTime);
+    expect(stageTimes(events(steps))!.qa_queue).toMatchObject({ passes: 2, open: false });
+  });
+  it("etapa atual conta até agora só quando pedido; cancelamento encerra", () => {
+    const steps: Step[] = [["entered_dev", 0], ["pr_opened", 10]];
+    expect(hoursOf(steps)).toEqual([10, 0, 0, 0, 0]);
+    expect(hoursOf(steps, new Date(T0 + 15 * 3_600_000))).toEqual([10, 5, 0, 0, 0]);
+    expect(stageTimes(events(steps))!.pr_open.open).toBe(true);
+    expect(hoursOf([...steps, ["cancelled", 12]], new Date(T0 + 99 * 3_600_000))).toEqual([10, 2, 0, 0, 0]);
+  });
+  it("lacuna não gera número", () => {
+    expect(stageTimes(events([["entered_dev", 0], ["entered_qa", 5]]))).toBeNull();
+  });
+  it("no resumo, parcelas somam 100% e quem não voltou fica fora da mediana de retorno", () => {
+    const { stages } = summarize([story(STRAIGHT), story(ONE_RETURN), story([["entered_dev", 0]])]);
+    expect(stages.reduce((sum, s) => sum + s.sharePct!, 0)).toBeCloseTo(100, 6);
+    expect(stages.find((s) => s.stage === "in_dev")!.time).toMatchObject({ value: 10, n: 2 });
+    expect(stages.find((s) => s.stage === "returned")!.time).toMatchObject({ value: 6, n: 1 });
   });
 });
 

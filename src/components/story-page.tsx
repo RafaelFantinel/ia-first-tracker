@@ -2,14 +2,15 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  COMPLEXITY_LABEL, DEMAND_LABEL, EVENT_ACTION, EVENT_LABEL, LEVEL_LABEL, REASON_LABEL, SEVERITY_LABEL, STAGE_LABEL,
+  FLOW_STAGES, COMPLEXITY_LABEL, DEMAND_LABEL, EVENT_ACTION, EVENT_LABEL, LEVEL_LABEL, REASON_LABEL, SEVERITY_LABEL, STAGE_LABEL,
   type EventType,
 } from "@/domain/constants";
+import { stageTimes } from "@/domain/metrics";
 import { canTransition, quickActions, roleCanRecord } from "@/domain/transitions";
 import type { StoryDetail } from "@/server/stories";
 import { api, useApi, type Json } from "./api";
 import { EventDialog } from "./event-dialog";
-import { dateTime, since } from "./format";
+import { dateTime, exact, since } from "./format";
 import { useSquad } from "./squad-context";
 import { StoryForm } from "./story-form";
 import { Button, Dialog, ErrorNote, Field, inputClass, Panel, SENSITIVE, Tag } from "./ui";
@@ -50,6 +51,11 @@ export function StoryPage({ storyId }: { storyId: string }) {
     (t) => canTransition(story.status, t) && roleCanRecord(squad.role, t),
   );
   const valid = story.events.filter((e) => !e.invalidatedAt);
+  const times = stageTimes(
+    valid.map((e) => ({ type: e.eventType, occurredAt: new Date(e.occurredAt), seq: e.seq })),
+    new Date(),
+  );
+  const visited = times ? FLOW_STAGES.filter((s) => times[s].passes) : [];
   const returns = valid.filter((e) => e.qaReturn);
   const defects = valid.filter((e) => e.defect);
   const link = (href: string | null, text: string) =>
@@ -155,6 +161,30 @@ export function StoryPage({ storyId }: { storyId: string }) {
                 </div>
               ))}
             </dl>
+          </Panel>
+          <Panel title="Tempo por etapa" note="Horas corridas, somando todas as passagens.">
+            {!times && <p className="text-muted">Indisponível até a lacuna na linha do tempo ser corrigida.</p>}
+            {times && visited.length === 0 && <p className="text-muted">Ainda não entrou em dev.</p>}
+            {times && visited.length > 0 && (
+              <dl className="space-y-1.5">
+                {visited.map((s) => (
+                  <div key={s} className="flex justify-between gap-3">
+                    <dt>
+                      {STAGE_LABEL[s]}
+                      <span className="text-xs text-muted">
+                        {times[s].passes > 1 && ` · ${times[s].passes} vezes`}
+                        {times[s].open && " · em andamento"}
+                      </span>
+                    </dt>
+                    <dd className="text-right tabular-nums">{exact(times[s].hours)}</dd>
+                  </div>
+                ))}
+                <div className="flex justify-between gap-3 border-t border-line pt-1.5 font-medium">
+                  <dt>{story.status === "approved" ? "Lead time total" : story.status === "cancelled" ? "Total até cancelar" : "Total até agora"}</dt>
+                  <dd className="text-right tabular-nums">{exact(visited.reduce((sum, s) => sum + times[s].hours, 0))}</dd>
+                </div>
+              </dl>
+            )}
           </Panel>
           <Panel title={`Devoluções (${returns.length})`}>
             {returns.length === 0 && <p className="text-muted">Nenhuma volta do QA.</p>}

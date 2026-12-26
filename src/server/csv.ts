@@ -1,7 +1,8 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "../db";
 import { qaReturns, escapedDefects, storyEvents, users } from "../db/schema";
-import { storyMetrics, weekly, type Stat } from "../domain/metrics";
+import { FLOW_STAGES } from "../domain/constants";
+import { stageTimes, storyMetrics, weekly, type Stat } from "../domain/metrics";
 import { replay } from "../domain/transitions";
 import { requireMember, type SessionUser } from "./auth";
 import { filteredFacts } from "./dashboard";
@@ -43,14 +44,18 @@ export async function exportStories(user: SessionUser, squadId: string, f: Filte
         "story_id", "external_key", "title", "developer", "developer_level", "demand_type", "complexity", "skill_used",
         "has_test_evidence", "plan_reviewed_by_lead", "status", "created_at", "dev_to_pr_hours", "qa_queue_hours",
         "qa_to_approval_hours", "lead_time_hours", "qa_returns", "escaped_defects",
+        ...FLOW_STAGES.map((s) => `hours_${s}`),
       ],
       inRange.map((s) => {
         const m = storyMetrics(s);
+        // A etapa em andamento fica vazia: a duração dela ainda não é final.
+        const times = stageTimes(s.events);
         const defects = s.events.filter((e) => e.type === "defect_escaped" && !e.invalidated).length;
         return [
           s.id, s.externalKey, s.title, s.developerName, s.developerLevel, s.demandType, s.complexity, s.skillUsed,
           s.hasTestEvidence, s.planReviewedByLead, replay(s.events).stage, s.createdAt, m.devToPr, m.qaQueue,
           m.qaToApproval, m.leadTime, m.returns, defects,
+          ...FLOW_STAGES.map((k) => (times?.[k].passes && !times[k].open ? times[k].hours : null)),
         ];
       }),
     ),
@@ -100,11 +105,13 @@ export async function exportWeekly(user: SessionUser, squadId: string, f: Filter
         "median_qa_queue_hours", "n_qa_queue", "median_qa_to_approval_hours", "n_qa_to_approval",
         "median_lead_time_hours", "n_lead_time", "mean_qa_returns", "n_qa_returns", "no_return_pct", "n_no_return",
         "test_evidence_pct", "n_test_evidence", "plan_reviewed_pct", "n_plan_reviewed", "escaped_defects",
+        ...FLOW_STAGES.flatMap((s) => [`median_hours_${s}`, `n_hours_${s}`]),
       ],
       weekly(inRange, appTimeZone()).map((w) => [
         w.week, w.counts.stories, w.counts.started, w.counts.approved, w.counts.cancelled, ...pair(w.devToPr),
         ...pair(w.qaQueue), ...pair(w.qaToApproval), ...pair(w.leadTime), w.returnsPerStory.mean, w.returnsPerStory.n,
         ...pair(w.noReturn), ...pair(w.testEvidence), ...pair(w.planReviewed), w.defects.total,
+        ...w.stages.flatMap((s) => pair(s.time)),
       ]),
     ),
   );

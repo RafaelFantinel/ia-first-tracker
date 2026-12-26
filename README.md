@@ -64,11 +64,13 @@ Os testes de integração **apagam e recriam** o banco de `TEST_DATABASE_URL`, c
 | Fila QA | soma de `qa_started` − `entered_qa` em todas as passagens da história | histórias sem passagem em aberto |
 | QA → aprovação | `qa_approved` − primeiro `qa_started` | aprovadas |
 | Lead time total | `qa_approved` − `entered_dev` | aprovadas |
+| Tempo por etapa | tempo em cada coluna, somando as passagens; as cinco etapas somam o lead time | aprovadas que passaram pela etapa |
 | Voltas e % sem volta | eventos `qa_returned` | aprovadas |
 | % com defeito escapado | histórias com `defect_escaped` | aprovadas |
 | % evidência e % plano revisado | marcação na história | iniciadas |
 
 - Durações usam a mediana, em **horas corridas** (noites e fins de semana contam). Voltas mostram média e mediana, porque a mediana de 0, 1 e 2 quase não se move.
+- Na comparação, "Plano revisado" não recebe melhor/pior: cair em demanda simples indica autonomia; em demanda complexa, risco.
 - A história pertence ao período em que **entrou em dev** (ou foi criada, se ainda não entrou). Em um período recente, as histórias lentas ainda não terminaram; por isso o lead time dele tende a parecer melhor do que é.
 - Canceladas ficam fora de tudo, menos da própria contagem. Eventos invalidados também.
 - Os dias de períodos e semanas seguem `APP_TIMEZONE`; os horários na tela seguem o navegador.

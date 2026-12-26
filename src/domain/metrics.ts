@@ -1,16 +1,18 @@
 import {
+  FLOW_STAGES,
   RETURN_REASONS,
   SEVERITIES,
   SMALL_SAMPLE,
   STAGES,
   type Complexity,
   type DemandType,
+  type FlowStage,
   type Level,
   type ReturnReason,
   type Severity,
   type Stage,
 } from "./constants";
-import { replay, validTimeline, type TimelineEvent } from "./transitions";
+import { replay, targetStage, validTimeline, type TimelineEvent } from "./transitions";
 
 const HOUR = 3_600_000;
 
@@ -63,6 +65,28 @@ export function percentStat(hits: number, n: number): Stat {
   return { value, mean: value, n, small: isSmall(n) };
 }
 
+/**
+ * Tempo em cada etapa, somando todas as passagens. Com `now`, a etapa atual conta até agora;
+ * sem ele, só passagens encerradas. Null se a linha do tempo tem lacuna.
+ */
+export function stageTimes(all: readonly TimelineEvent[], now?: Date) {
+  const { stage: current, consistent } = replay(all);
+  if (!consistent) return null;
+  const events = validTimeline(all).filter((e) => e.type !== "defect_escaped");
+  const times = Object.fromEntries(FLOW_STAGES.map((s) => [s, { hours: 0, passes: 0, open: s === current }])) as Record<
+    FlowStage,
+    { hours: number; passes: number; open: boolean }
+  >;
+  events.forEach((e, i) => {
+    const slot = times[targetStage(e.type) as FlowStage];
+    if (!slot) return;
+    slot.passes++;
+    const end = events[i + 1]?.occurredAt ?? now;
+    if (end) slot.hours += Math.max(0, end.getTime() - e.occurredAt.getTime()) / HOUR;
+  });
+  return times;
+}
+
 /** Durações em horas corridas; null quando a etapa ainda não terminou ou a linha do tempo tem lacuna. */
 export function storyMetrics(story: Pick<StoryFacts, "events">) {
   const events = validTimeline(story.events);
@@ -110,7 +134,18 @@ export function summarize(all: readonly StoryFacts[]) {
   const defects = valid.filter((e) => e.type === "defect_escaped");
   const withDefect = approved.filter((r) => validTimeline(r.story.events).some((e) => e.type === "defect_escaped"));
 
+  // Só aprovadas: nelas toda passagem está encerrada e a soma das etapas é exatamente o lead time.
+  const times = approved.flatMap((r) => stageTimes(r.story.events) ?? []);
+  const totalHours = times.reduce((sum, t) => sum + FLOW_STAGES.reduce((s, k) => s + t[k].hours, 0), 0);
+  const stages = FLOW_STAGES.map((stage) => ({
+    stage,
+    // Quem não passou pela etapa fica fora da mediana (caso típico: histórias sem volta).
+    time: medianStat(times.map((t) => (t[stage].passes ? t[stage].hours : null))),
+    sharePct: totalHours ? (times.reduce((s, t) => s + t[stage].hours, 0) / totalHours) * 100 : null,
+  }));
+
   return {
+    stages,
     counts: {
       stories: active.length,
       started: started.length,
@@ -168,23 +203,28 @@ export function stalled(stories: readonly StoryFacts[], now: Date, perStage = 3)
 export function compare(baseline: Summary, pilot: Summary) {
   // As voltas usam a média: com valores 0, 1 e 2 a mediana quase não se move.
   const asMean = (s: Stat): Stat => ({ ...s, value: s.mean });
-  const row = (key: string, unit: "hours" | "percent" | "count", lowerIsBetter: boolean, get: (s: Summary) => Stat) => {
+  const row = (key: string, unit: "hours" | "percent" | "count", lowerIsBetter: boolean | null, get: (s: Summary) => Stat) => {
     const b = get(baseline);
     const p = get(pilot);
     const deltaPct =
       b.value === null || p.value === null || b.value === 0 ? null : ((p.value - b.value) / b.value) * 100;
     return { key, unit, lowerIsBetter, baseline: b, pilot: p, deltaPct, small: b.small || p.small };
   };
+  const stage = (key: FlowStage) => (s: Summary) => s.stages.find((x) => x.stage === key)!.time;
   return [
     row("leadTime", "hours", true, (s) => s.leadTime),
     row("devToPr", "hours", true, (s) => s.devToPr),
+    row("prWait", "hours", true, stage("pr_open")),
     row("qaQueue", "hours", true, (s) => s.qaQueue),
+    row("qaWork", "hours", true, stage("in_qa")),
+    row("rework", "hours", true, stage("returned")),
     row("qaToApproval", "hours", true, (s) => s.qaToApproval),
     row("returnsPerStory", "count", true, (s) => asMean(s.returnsPerStory)),
     row("noReturn", "percent", false, (s) => s.noReturn),
     row("storiesWithDefect", "percent", true, (s) => s.defects.storiesWithDefect),
     row("testEvidence", "percent", false, (s) => s.testEvidence),
-    row("planReviewed", "percent", false, (s) => s.planReviewed),
+    // Sem lado bom: em demanda simples, cair significa mais autonomia; em complexa, mais risco.
+    row("planReviewed", "percent", null, (s) => s.planReviewed),
   ];
 }
 export type ComparisonRow = ReturnType<typeof compare>[number];

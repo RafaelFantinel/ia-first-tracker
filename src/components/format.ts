@@ -7,6 +7,13 @@ export function hours(h: number | null) {
   if (h < 48) return `${nf(h < 10 ? 1 : 0).format(h)} h`;
   return `${nf(1).format(h / 24)} dias`;
 }
+/** Sem arredondar para dias decimais: "2 d 3 h 15 min". */
+export function exact(h: number) {
+  const total = Math.floor(h * 60);
+  if (total < 1) return "menos de 1 min";
+  const [d, hh, min] = [Math.floor(total / 1440), Math.floor(total / 60) % 24, total % 60];
+  return [d && `${d} d`, hh && `${hh} h`, min && `${min} min`].filter(Boolean).join(" ");
+}
 export const percent = (v: number | null) => (v === null ? "–" : `${nf(0).format(v)}%`);
 export const decimal = (v: number | null) => (v === null ? "–" : nf(2).format(v));
 export const signed = (v: number, digits = 0) => `${v > 0 ? "+" : ""}${nf(digits).format(v)}`;

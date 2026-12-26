@@ -12,6 +12,8 @@ export const STAGES = [
   "approved",
   "cancelled",
 ] as const;
+/** Etapas entre a entrada em dev e a aprovação: a soma delas é o lead time. */
+export const FLOW_STAGES = ["in_dev", "pr_open", "qa_queue", "in_qa", "returned"] as const satisfies readonly (typeof STAGES)[number][];
 export const EVENT_TYPES = [
   "entered_dev",
   "pr_opened",
@@ -40,6 +42,7 @@ export type Level = (typeof LEVELS)[number];
 export type DemandType = (typeof DEMAND_TYPES)[number];
 export type Complexity = (typeof COMPLEXITIES)[number];
 export type Stage = (typeof STAGES)[number];
+export type FlowStage = (typeof FLOW_STAGES)[number];
 export type EventType = (typeof EVENT_TYPES)[number];
 export type ReturnReason = (typeof RETURN_REASONS)[number];
 export type Severity = (typeof SEVERITIES)[number];

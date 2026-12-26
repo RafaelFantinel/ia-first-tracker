@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  COMPLEXITY_LABEL, DEMAND_LABEL, LEVEL_LABEL, PERIOD_LABEL, REASON_LABEL, SEVERITY_LABEL, STAGE_LABEL,
+  type FlowStage, COMPLEXITY_LABEL, DEMAND_LABEL, LEVEL_LABEL, PERIOD_LABEL, REASON_LABEL, SEVERITY_LABEL, STAGE_LABEL,
 } from "@/domain/constants";
-import type { ComparisonRow, Stat } from "@/domain/metrics";
+import type { ComparisonRow, Stat, Summary } from "@/domain/metrics";
 import type { CompareData, DashboardData, WeeklyData } from "@/server/dashboard";
 import type { Member, Period } from "@/server/squads";
 import { useApi, type Json } from "./api";
@@ -130,6 +130,13 @@ export function Dashboard() {
           </div>
 
           <Panel
+            title="Tempo por etapa"
+            note={`Só histórias aprovadas (n = ${s.counts.approved}), somando todas as passagens por cada etapa. Juntas, as etapas formam o lead time total.`}
+          >
+            <Stages stages={s.stages} />
+          </Panel>
+
+          <Panel
             title="Linha de base x piloto"
             note="Usa as datas dos períodos cadastrados e os demais filtros acima. Diferença entre períodos não prova causa: confira se o mix de tipo e complexidade é parecido."
           >
@@ -246,7 +253,10 @@ function StatTile({ label, stat, show, mean, hint }: { label: string; stat: Stat
 const ROW_LABEL: Record<string, string> = {
   leadTime: "Lead time total (mediana)",
   devToPr: "Demanda → PR (mediana)",
+  prWait: "Espera no PR (mediana)",
   qaQueue: "Fila QA (mediana)",
+  qaWork: "Em QA, sem o retorno (mediana)",
+  rework: "Retrabalho após volta (mediana)",
   qaToApproval: "QA → aprovação (mediana)",
   returnsPerStory: "Voltas por história (média)",
   noReturn: "Aprovadas sem volta",
@@ -335,18 +345,56 @@ function Comparison({
   );
 }
 
+const STAGE_HINT: Record<FlowStage, string> = {
+  in_dev: "Refinar, investigar e codar",
+  pr_open: "Esperando revisão e envio ao QA",
+  qa_queue: "Esperando alguém do QA começar",
+  in_qa: "QA testando",
+  returned: "Dev corrigindo, só em histórias que voltaram",
+};
+
+function Stages({ stages }: { stages: Summary["stages"] }) {
+  const max = Math.max(...stages.map((x) => x.sharePct ?? 0));
+  if (!max) return <p className="text-muted">Nenhuma história aprovada neste recorte.</p>;
+  return (
+    <ul className="space-y-3">
+      {stages.map(({ stage, time, sharePct }) => (
+        <li key={stage} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 md:grid-cols-[17rem_1fr_15rem]">
+          <span>
+            {STAGE_LABEL[stage]} {sharePct === max && <Tag warn>maior parcela</Tag>}
+            <span className="block text-xs text-muted">{STAGE_HINT[stage]}</span>
+          </span>
+          <span className="order-last col-span-2 flex items-center gap-2 md:order-none md:col-span-1">
+            <span className="h-4 rounded-r bg-mark" style={{ width: `${((sharePct ?? 0) / max) * 85}%` }} />
+            <span className="tabular-nums">{percent(sharePct)}</span>
+          </span>
+          <span className="text-right tabular-nums">
+            mediana {hours(time.value)} <span className="text-xs text-muted">n = {time.n}</span>
+            {time.small && (
+              <span className="block">
+                <SmallTag />
+              </span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Delta({ row }: { row: ComparisonRow }) {
   const { baseline: b, pilot: p, deltaPct } = row;
   if (b.value === null || p.value === null) return <span className="text-muted">sem dados</span>;
   const diff = p.value - b.value;
   if (diff === 0) return <span className="text-muted">igual</span>;
-  const better = diff < 0 === row.lowerIsBetter;
+  const better = row.lowerIsBetter === null ? null : diff < 0 === row.lowerIsBetter;
   const points = row.unit === "percent" ? `${signed(diff)} p.p.` : null;
   const relative = deltaPct === null ? null : `${signed(deltaPct)}%`;
   return (
-    <span className={better ? "text-good" : "text-bad"}>
+    <span className={better === null ? "" : better ? "text-good" : "text-bad"}>
       {relative ?? points ?? signed(diff, 2)}
-      {relative && points && <span className="text-xs"> ({points})</span>} {better ? "melhor" : "pior"}
+      {relative && points && <span className="text-xs"> ({points})</span>}{" "}
+      {better !== null && (better ? "melhor" : "pior")}
     </span>
   );
 }
@@ -358,10 +406,10 @@ function Weekly({ weeks }: { weeks: Json<WeeklyData> }) {
       {show(value)} <span className="text-xs text-muted">({stat.n})</span>
     </td>
   );
-  const heads = ["Histórias", "Aprovadas", "Lead time", "Demanda → PR", "Fila QA", "Voltas (média)", "Defeitos"];
+  const heads = ["Histórias", "Aprovadas", "Lead time", "Demanda → PR", "Fila QA", "Voltas (média)", "Sem volta", "Evidência", "Defeitos"];
   return (
     <div className="max-h-[32rem] overflow-auto">
-      <table className="w-full min-w-[46rem]">
+      <table className="w-full min-w-[58rem]">
         <thead className="sticky top-0 bg-card">
           <tr>
             <th scope="col" className="py-1.5 text-left font-medium">Início</th>
@@ -380,6 +428,8 @@ function Weekly({ weeks }: { weeks: Json<WeeklyData> }) {
               {cell(w.devToPr, hours)}
               {cell(w.qaQueue, hours)}
               {cell(w.returnsPerStory, decimal, w.returnsPerStory.mean)}
+              {cell(w.noReturn, percent)}
+              {cell(w.testEvidence, percent)}
               <td className="px-3 text-right tabular-nums">{w.defects.total}</td>
             </tr>
           ))}
