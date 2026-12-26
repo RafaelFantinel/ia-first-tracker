@@ -1,0 +1,117 @@
+# Fluxo IA-first
+
+Mede o fluxo de uma squad, da demanda à aprovação do QA. Cada transição é registrada com um clique e as métricas saem dos eventos, sem planilha.
+
+Next.js 16 + TypeScript, PostgreSQL, Drizzle e Tailwind, em um monólito.
+
+## Rodar localmente
+
+Requisitos: Node 22+ e PostgreSQL 16 (ou Docker).
+
+```bash
+npm install
+cp .env.example .env
+docker compose up -d      # pule se já tiver PostgreSQL e ajuste DATABASE_URL
+npm run db:migrate
+npm run db:seed           # dados fictícios
+npm run dev               # http://localhost:3000
+```
+
+### Usuários de demonstração (senha `demo1234`)
+
+| E-mail | Papel |
+|---|---|
+| lead@demo.local | Tech lead |
+| bruno@demo.local, carla@demo.local | Dev |
+| qa@demo.local | QA |
+
+`npm run db:seed` também **restaura** a demonstração: recria só a squad `[DEMO]` e não toca nas demais. O comando é bloqueado com `NODE_ENV=production`, porque a senha é pública.
+
+### Usar com uma squad real
+
+```bash
+USER_PASSWORD='uma-senha-forte' npm run user:create -- "Seu Nome" voce@empresa.com
+```
+
+Entre no sistema, crie a squad (você vira o tech lead) e, na aba **Squad**, adicione as pessoas e os períodos de linha de base e piloto. Em produção use `npm run build && npm start` atrás de HTTPS: o cookie de sessão é `Secure`.
+
+## Publicar de graça (Vercel + Neon)
+
+1. Em https://vercel.com/new, importe este repositório. Antes do deploy, defina `ADMIN_EMAIL`, `ADMIN_NAME` e `ADMIN_PASSWORD` (8 a 72 caracteres).
+2. O primeiro build falha pedindo `DATABASE_URL`: é esperado. No projeto, abra **Storage**, crie um banco **Neon** no plano gratuito, região São Paulo, e conecte-o ao projeto. A Vercel define `DATABASE_URL` sozinha.
+3. Em **Deployments**, faça **Redeploy**. O build aplica as migrações e cria o primeiro usuário.
+4. Entre com esse usuário, crie a squad e apague `ADMIN_PASSWORD` das variáveis.
+
+Só o deploy de produção altera o banco. O plano gratuito da Vercel (Hobby) é para uso pessoal, não comercial.
+
+## Testes
+
+```bash
+npm run test:unit
+npm run test:integration   # precisa do PostgreSQL
+npm test                   # os dois
+```
+
+Os testes de integração **apagam e recriam** o banco de `TEST_DATABASE_URL`, cujo nome precisa terminar em `_test`. O usuário do banco precisa da permissão `CREATEDB`.
+
+## Como as métricas são calculadas
+
+| Métrica | Definição | n |
+|---|---|---|
+| Demanda → PR | primeiro `pr_opened` − `entered_dev` | histórias com PR |
+| Fila QA | soma de `qa_started` − `entered_qa` em todas as passagens da história | histórias sem passagem em aberto |
+| QA → aprovação | `qa_approved` − primeiro `qa_started` | aprovadas |
+| Lead time total | `qa_approved` − `entered_dev` | aprovadas |
+| Voltas e % sem volta | eventos `qa_returned` | aprovadas |
+| % com defeito escapado | histórias com `defect_escaped` | aprovadas |
+| % evidência e % plano revisado | marcação na história | iniciadas |
+
+- Durações usam a mediana, em **horas corridas** (noites e fins de semana contam). Voltas mostram média e mediana, porque a mediana de 0, 1 e 2 quase não se move.
+- A história pertence ao período em que **entrou em dev** (ou foi criada, se ainda não entrou). Em um período recente, as histórias lentas ainda não terminaram; por isso o lead time dele tende a parecer melhor do que é.
+- Canceladas ficam fora de tudo, menos da própria contagem. Eventos invalidados também.
+- Os dias de períodos e semanas seguem `APP_TIMEZONE`; os horários na tela seguem o navegador.
+- n menor que 5 recebe o aviso de amostra pequena.
+
+## Eventos
+
+`story_events` é a fonte da verdade e `stories.status` é cache, recalculado na mesma transação, com a história travada.
+
+- O horário é o do servidor. Um evento retroativo pode informar `occurredAt` no passado e fica marcado com `recorded_late`.
+- Corrigir é invalidar (motivo obrigatório) e, se preciso, registrar o evento retroativo certo. Nada é apagado. Invalidar no meio da linha do tempo deixa uma lacuna, sinalizada na tela; até ela ser preenchida, as durações por etapa daquela história ficam fora das métricas.
+- Só o tech lead ou quem registrou o evento pode invalidá-lo.
+
+| Papel | Pode registrar |
+|---|---|
+| Dev | iniciar dev, abrir PR, enviar ao QA, defeito, cancelar |
+| QA | iniciar QA, devolver, aprovar, defeito |
+| Tech lead | tudo, além de gerenciar pessoas e períodos |
+
+## API
+
+Rotas em `src/app/api`. Além das previstas na especificação, existem `GET/POST /api/squads/{id}/members`, `GET/POST /api/squads/{id}/periods` e `DELETE /api/squads/{id}/periods/{periodId}`.
+
+- Filtros de dashboard, quadro e CSV: `from`, `to`, `developerId`, `level`, `demandType`, `complexity`, `skill` (`__none__` = sem skill). A comparação usa `baselineId` e `pilotId` no lugar das datas.
+- Erros: `{ "error": { "code", "message", "details" } }`. Quem não é da squad recebe 404, para não revelar que ela existe.
+- CSV em UTF-8, separado por vírgula. No Excel em português, importe por Dados > De Texto/CSV.
+
+## Estrutura
+
+```
+src/domain      regras puras: transições e métricas
+src/server      auth, casos de uso, CSV, seed
+src/db          schema Drizzle (migrações em drizzle/)
+src/app/api     rotas REST
+src/components  telas
+```
+
+## Pontos de extensão
+
+Nenhuma integração externa existe no MVP.
+
+- **Issue tracker / Git (Jira, GitHub, GitLab etc.):** um webhook autenticado encontraria a história por `external_key` ou `pr_url` e chamaria `addEvent` (`src/server/stories.ts`) com um usuário de serviço membro da squad. As validações de transição já valem ali. `story_events.metadata` pode guardar a origem.
+- **SSO:** trocar `login` em `src/server/auth.ts`; o resto só depende de `currentUser`.
+
+## Limitações conhecidas
+
+- Não há troca nem recuperação de senha, nem edição ou remoção de membros pela tela.
+- As métricas são calculadas em memória a cada consulta. Serve bem para milhares de histórias por squad, não para centenas de milhares.

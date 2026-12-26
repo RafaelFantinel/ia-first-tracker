@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --page: #f5f6f8;
+  --card: #ffffff;
+  --sunken: #eceef2;
+  --line: #dcdfe5;
+  --ink: #191b1f;
+  --muted: #5d636e;
+  --accent: #1b64be;
+  --accent-ink: #ffffff;
+  --mark: #257de0;
+  --good: #006b12;
+  --bad: #b3261e;
+  --warn-bg: #fdf0d0;
+  --warn-ink: #6b4700;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #121316;
+    --card: #1b1d21;
+    --sunken: #17181c;
+    --line: #33363d;
+    --ink: #eeeff1;
+    --muted: #a3a8b2;
+    --accent: #84b9f3;
+    --accent-ink: #10243c;
+    --mark: #338ced;
+    --good: #5fd070;
+    --bad: #ff8f88;
+    --warn-bg: #3d2f0c;
+    --warn-ink: #f6d58a;
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-mark: var(--mark);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-ink: var(--warn-ink);
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+}
+button:not(:disabled),
+summary {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
