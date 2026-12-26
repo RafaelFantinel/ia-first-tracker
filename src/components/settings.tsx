@@ -4,6 +4,7 @@ import { LEVEL_LABEL, PERIOD_LABEL, ROLE_LABEL } from "@/domain/constants";
 import type { Member, Period } from "@/server/squads";
 import { api, RequestError, useApi } from "./api";
 import { day } from "./format";
+import { DemoSquad } from "./demo-squad";
 import { NewSquad } from "./new-squad";
 import { useSquad } from "./squad-context";
 import { Button, ErrorNote, Field, inputClass, Panel } from "./ui";
@@ -33,7 +34,7 @@ function useSubmit(url: string, after: () => void) {
 }
 
 export function Settings() {
-  const { squad } = useSquad();
+  const { squad, hasDemo } = useSquad();
   const lead = squad.role === "tech_lead";
   const base = `/api/squads/${squad.id}`;
   const people = useApi<{ members: Member[] }>(`${base}/members`);
@@ -155,6 +156,9 @@ export function Settings() {
         </Panel>
         <Panel title="Outra squad" note="Quem cria vira o tech lead da nova squad.">
           <NewSquad />
+        </Panel>
+        <Panel title="Demonstração">
+          <DemoSquad exists={hasDemo} />
         </Panel>
       </div>
     </div>

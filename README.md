@@ -27,6 +27,8 @@ npm run dev               # http://localhost:3000
 
 `npm run db:seed` também **restaura** a demonstração: recria só a squad `[DEMO]` e não toca nas demais. O comando é bloqueado com `NODE_ENV=production`, porque a senha é pública.
 
+No site publicado, a aba **Squad** tem um botão que cria uma squad `[DEMO]` separada, com pessoas, períodos e histórias fictícias, e outro que a remove. As contas fictícias não permitem login.
+
 ### Usar com uma squad real
 
 ```bash
@@ -88,7 +90,7 @@ Os testes de integração **apagam e recriam** o banco de `TEST_DATABASE_URL`, c
 
 ## API
 
-Rotas em `src/app/api`. Além das previstas na especificação, existem `GET/POST /api/squads/{id}/members`, `GET/POST /api/squads/{id}/periods` e `DELETE /api/squads/{id}/periods/{periodId}`.
+Rotas em `src/app/api`. Além das previstas na especificação, existem `GET/POST /api/squads/{id}/members`, `GET/POST /api/squads/{id}/periods`, `POST/DELETE /api/squads/demo` e `DELETE /api/squads/{id}/periods/{periodId}`.
 
 - Filtros de dashboard, quadro e CSV: `from`, `to`, `developerId`, `level`, `demandType`, `complexity`, `skill` (`__none__` = sem skill). A comparação usa `baselineId` e `pilotId` no lugar das datas.
 - Erros: `{ "error": { "code", "message", "details" } }`. Quem não é da squad recebe 404, para não revelar que ela existe.

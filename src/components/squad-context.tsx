@@ -5,6 +5,8 @@ import type { Role } from "@/domain/constants";
 interface Value {
   squad: { id: string; name: string; role: Role };
   user: { id: string; name: string };
+  /** A pessoa já tem uma squad de demonstração própria. */
+  hasDemo: boolean;
 }
 const Ctx = createContext<Value | null>(null);
 

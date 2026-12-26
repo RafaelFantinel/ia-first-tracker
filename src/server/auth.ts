@@ -88,11 +88,11 @@ export async function currentUser(cookieHeader: string | null): Promise<SessionU
 
 export async function squadsOf(userId: string) {
   return db()
-    .select({ id: squads.id, name: squads.name, role: squadMembers.role })
+    .select({ id: squads.id, name: squads.name, isDemo: squads.isDemo, role: squadMembers.role })
     .from(squadMembers)
     .innerJoin(squads, eq(squads.id, squadMembers.squadId))
     .where(eq(squadMembers.userId, userId))
-    .orderBy(squads.name);
+    .orderBy(squads.isDemo, squads.name);
 }
 
 /** Quem não é membro recebe 404: a existência da squad não é revelada. */

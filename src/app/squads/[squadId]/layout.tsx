@@ -14,7 +14,7 @@ export default async function SquadLayout({
   const squad = squads.find((s) => s.id === squadId);
   if (!squad) notFound();
   return (
-    <SquadProvider value={{ squad, user }}>
+    <SquadProvider value={{ squad, user, hasDemo: squads.some((s) => s.isDemo && s.role === "tech_lead") }}>
       <SquadHeader squads={squads} />
       <main className="p-4 md:px-6">{children}</main>
     </SquadProvider>

@@ -1,5 +1,6 @@
-import { eq } from "drizzle-orm";
-import { db } from "../db";
+import { randomBytes } from "node:crypto";
+import { and, eq, inArray } from "drizzle-orm";
+import { db, type Tx } from "../db";
 import * as t from "../db/schema";
 import type { Complexity, DemandType, EventType, ReturnReason, Role, Severity } from "../domain/constants";
 import { replay } from "../domain/transitions";
@@ -72,31 +73,62 @@ const RUNNING: Plan[] = [
 
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** Recria só a squad de demonstração. Nenhuma outra squad é tocada. */
-export async function seedDemo(now = Date.now()) {
-  const passwordHash = await hashPassword(DEMO_PASSWORD);
+/** Apaga as squads de demonstração que a pessoa lidera, e só as marcadas como tal. */
+async function dropOwnDemo(tx: Tx, ownerId: string) {
+  const mine = tx
+    .select({ id: t.squadMembers.squadId })
+    .from(t.squadMembers)
+    .where(and(eq(t.squadMembers.userId, ownerId), eq(t.squadMembers.role, "tech_lead")));
+  return tx
+    .delete(t.squads)
+    .where(and(eq(t.squads.isDemo, true), inArray(t.squads.id, mine)))
+    .returning({ id: t.squads.id });
+}
+
+export const removeDemo = (ownerId: string) => db().transaction((tx) => dropOwnDemo(tx, ownerId));
+
+/**
+ * Recria só a squad de demonstração; nenhuma outra é tocada.
+ * Com `ownerId` (botão do site), a pessoa vira o tech lead e as contas fictícias são
+ * exclusivas dela, com senha aleatória descartada: ninguém entra no sistema por elas.
+ */
+export async function seedDemo({ ownerId, now = Date.now() }: { ownerId?: string; now?: number } = {}) {
+  const passwordHash = await hashPassword(ownerId ? randomBytes(32).toString("base64url") : DEMO_PASSWORD);
+  let squadId = DEMO_SQUAD_ID;
   const plans = [...BASELINE, ...PILOT, ...RUNNING];
 
   await db().transaction(async (tx) => {
-    await tx.delete(t.squads).where(eq(t.squads.id, DEMO_SQUAD_ID));
-    await tx.insert(t.squads).values({ id: DEMO_SQUAD_ID, name: "[DEMO] Squad Pagamentos" });
+    if (ownerId) await dropOwnDemo(tx, ownerId);
+    else await tx.delete(t.squads).where(eq(t.squads.id, DEMO_SQUAD_ID));
+    const [squad] = await tx
+      .insert(t.squads)
+      .values({ id: ownerId ? undefined : DEMO_SQUAD_ID, name: "[DEMO] Squad Pagamentos", isDemo: true })
+      .returning({ id: t.squads.id });
+    squadId = squad!.id;
 
     const ids = {} as Record<(typeof DEMO_USERS)[number]["key"], string>;
     for (const u of DEMO_USERS) {
+      if (ownerId && u.key === "lead") {
+        ids.lead = ownerId;
+        await tx.insert(t.squadMembers).values({ squadId, userId: ownerId, role: "tech_lead" });
+        continue;
+      }
+      // ".invalid" é reservado: nunca corresponde ao e-mail de alguém.
+      const email = ownerId ? `${u.key}.${ownerId}@demo.invalid` : u.email;
       const [row] = await tx
         .insert(t.users)
-        .values({ name: u.name, email: u.email, passwordHash })
+        .values({ name: u.name, email, passwordHash })
         .onConflictDoUpdate({ target: t.users.email, set: { name: u.name, passwordHash } })
         .returning({ id: t.users.id });
       ids[u.key] = row!.id;
       await tx
         .insert(t.squadMembers)
-        .values({ squadId: DEMO_SQUAD_ID, userId: row!.id, role: u.role, developerLevel: u.level });
+        .values({ squadId, userId: row!.id, role: u.role, developerLevel: u.level });
     }
 
     await tx.insert(t.measurementPeriods).values([
-      { squadId: DEMO_SQUAD_ID, name: "Antes do IA-first", kind: "baseline", startsOn: isoDay(now - 84 * DAY), endsOn: isoDay(now - 43 * DAY) },
-      { squadId: DEMO_SQUAD_ID, name: "Piloto IA-first", kind: "pilot", startsOn: isoDay(now - 42 * DAY), endsOn: isoDay(now + 14 * DAY) },
+      { squadId, name: "Antes do IA-first", kind: "baseline", startsOn: isoDay(now - 84 * DAY), endsOn: isoDay(now - 43 * DAY) },
+      { squadId, name: "Piloto IA-first", kind: "pilot", startsOn: isoDay(now - 42 * DAY), endsOn: isoDay(now + 14 * DAY) },
     ]);
 
     for (const [i, p] of plans.entries()) {
@@ -135,7 +167,7 @@ export async function seedDemo(now = Date.now()) {
       const [story] = await tx
         .insert(t.stories)
         .values({
-          squadId: DEMO_SQUAD_ID,
+          squadId,
           externalKey: `DEMO-${101 + i}`,
           title: p.title,
           developerId: ids[p.dev],
@@ -177,5 +209,5 @@ export async function seedDemo(now = Date.now()) {
       }
     }
   });
-  return { stories: plans.length };
+  return { id: squadId, stories: plans.length };
 }

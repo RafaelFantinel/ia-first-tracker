@@ -33,6 +33,8 @@ const createdAt = () => ts("created_at").notNull().defaultNow();
 export const squads = pgTable("squads", {
   id: id(),
   name: text("name").notNull(),
+  /** Dados fictícios: só squads marcadas aqui podem ser recriadas ou removidas pela demonstração. */
+  isDemo: boolean("is_demo").notNull().default(false),
   createdAt: createdAt(),
 });
 

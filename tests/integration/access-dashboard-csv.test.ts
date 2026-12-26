@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { POST as logoutRoute } from "@/app/api/auth/logout/route";
 import { GET as meRoute } from "@/app/api/me/route";
+import { DELETE as demoDelete, POST as demoPost } from "@/app/api/squads/demo/route";
 import { POST as squadsRoute } from "@/app/api/squads/route";
 import { GET as membersGet, POST as membersPost } from "@/app/api/squads/[squadId]/members/route";
 import { GET as periodsGet, POST as periodsPost } from "@/app/api/squads/[squadId]/periods/route";
@@ -113,6 +114,33 @@ describe("squad, membros e períodos", () => {
     const post = (as = s.dev, body: unknown = period) => call(periodsPost, { as, params: { squadId: s.id }, body });
     expect((await post()).json.error.code).toBe("FORBIDDEN");
     expect((await post(s.lead, { ...period, endsOn: "2025-12-31" })).json.error.code).toBe("VALIDATION_ERROR");
+  });
+});
+
+describe("squad de demonstração", () => {
+  it("cria separada, recria sem duplicar, não permite login e remove só o que é demo", async () => {
+    const q = await newSquad();
+    const mine = async () => (await call(meRoute, { as: q.lead })).json.squads;
+    const first = await call(demoPost, { as: q.lead, method: "POST" });
+    expect(first.status).toBe(201);
+    // Outra pessoa pode ter a própria demonstração ao mesmo tempo.
+    const other = await call(demoPost, { as: q.dev, method: "POST" });
+    const again = await call(demoPost, { as: q.lead, method: "POST" });
+    expect(again.json.id).not.toBe(first.json.id);
+    expect((await mine()).map((x: any) => [x.id, x.isDemo])).toEqual([[q.id, false], [again.json.id, true]]);
+
+    const p = { as: q.lead, params: { squadId: again.json.id } };
+    const people = (await call(membersGet, p)).json.members;
+    expect(people).toHaveLength(4);
+    expect((await login(people.find((m: any) => m.role === "qa").email, "demo1234")).status).toBe(401);
+    expect((await call(compareRoute, p)).json.rows).not.toBeNull();
+    expect((await call(boardRoute, { as: q.lead, params: { squadId: q.id } })).json.stories).toEqual([]);
+    expect((await call(boardRoute, { as: q.lead, params: { squadId: other.json.id } })).status).toBe(404);
+
+    expect((await call(demoDelete, { as: q.lead, method: "DELETE" })).json).toEqual({ removed: 1 });
+    expect((await mine()).map((x: any) => x.id)).toEqual([q.id]);
+    expect((await call(boardRoute, { as: q.dev, params: { squadId: other.json.id } })).json.stories).toHaveLength(26);
+    expect((await call(demoPost, { method: "POST" })).status).toBe(401);
   });
 });
 
