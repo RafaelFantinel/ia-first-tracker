@@ -29,7 +29,7 @@ export function StoryForm({
   onDone: () => void;
 }) {
   const { squad, user } = useSquad();
-  const { data } = useApi<{ members: Member[] }>(`/api/squads/${squad.id}/members`);
+  const { data, error: membersError } = useApi<{ members: Member[] }>(`/api/squads/${squad.id}/members`);
   const devs = data?.members.filter((m) => m.role !== "qa") ?? [];
   const [chosenDev, setDev] = useState(story?.developerId ?? (squad.role === "dev" ? user.id : ""));
   const [demandType, setType] = useState(story?.demandType);
@@ -108,21 +108,21 @@ export function StoryForm({
             <Check label="Plano revisado pelo tech lead" checked={plan} onChange={setPlan} />
           </div>
         </details>
-        <ErrorNote>{error?.message}</ErrorNote>
+        <ErrorNote>{error?.message ?? membersError}</ErrorNote>
         <div className="flex flex-wrap justify-end gap-2">
           {story ? (
-            <Button type="submit" look="primary" disabled={busy}>
+            <Button type="submit" look="primary" disabled={busy || !data}>
               Salvar
             </Button>
           ) : (
             <>
               {/* Primeiro no DOM: é o acionado pelo Enter. */}
               {canStart && (
-                <Button type="submit" value="start" look="primary" disabled={busy} className="order-2">
+                <Button type="submit" value="start" look="primary" disabled={busy || !data} className="order-2">
                   Criar e iniciar em dev
                 </Button>
               )}
-              <Button type="submit" value="backlog" disabled={busy}>
+              <Button type="submit" value="backlog" disabled={busy || !data}>
                 Criar no backlog
               </Button>
             </>

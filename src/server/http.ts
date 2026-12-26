@@ -61,7 +61,8 @@ export function route<P extends Record<string, string>>(
     try {
       const user = await currentUser(req.headers.get("cookie"));
       if (!user) throw new ApiError("UNAUTHORIZED", "Faça login para continuar.");
-      const params = await ctx.params;
+      // Em rota sem segmento dinâmico o Next entrega params indefinido.
+      const params = (await ctx.params) ?? ({} as P);
       for (const v of Object.values(params)) {
         if (!z.uuid().safeParse(v).success) throw new ApiError("NOT_FOUND", "Não encontrado.");
       }

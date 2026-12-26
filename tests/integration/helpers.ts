@@ -29,7 +29,8 @@ export async function call(
       headers: opts.as ? { cookie: opts.as.cookie } : {},
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     }),
-    { params: Promise.resolve(opts.params ?? {}) },
+    // Como o Next: rota sem segmento dinâmico recebe params indefinido.
+    { params: Promise.resolve(opts.params) },
   );
   const text = await res.text();
   const json = res.headers.get("content-type")?.includes("json") ? JSON.parse(text) : null;
