@@ -72,7 +72,16 @@ export function Check({ label, checked, onChange }: { label: string; checked: bo
   );
 }
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({
+  title, onClose, children, wide, actions,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** Popup grande, que também fecha ao clicar fora. Não use em formulário com envio: o texto se perderia. */
+  wide?: boolean;
+  actions?: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
@@ -85,17 +94,25 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        // O React propaga este evento de um diálogo aberto por cima deste.
+        if (e.target === e.currentTarget) onClose();
       }}
-      className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-lg border border-line bg-card p-5 text-ink"
+      onMouseDown={(e) => {
+        if (wide && e.target === ref.current) onClose();
+      }}
+      className={`m-auto rounded-lg border border-line text-ink ${
+        wide ? "w-[min(72rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] bg-page" : "w-[min(34rem,calc(100vw-2rem))] bg-card"
+      }`}
     >
+      <div className={wide ? "p-4 md:p-6" : "p-5"}>
       <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 className="text-base font-semibold">{title}</h2>
+        {actions ?? <h2 className="text-base font-semibold">{title}</h2>}
         <button type="button" aria-label="Fechar" onClick={onClose} className="px-2 text-lg leading-none text-muted">
           ×
         </button>
       </div>
       {children}
+      </div>
     </dialog>
   );
 }

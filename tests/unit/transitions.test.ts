@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_TYPES, STAGES, type EventType } from "@/domain/constants";
-import { canInsert, canTransition, quickActions, replay, roleCanRecord } from "@/domain/transitions";
+import { canInsert, canTransition, moveEvent, quickActions, replay, roleCanRecord } from "@/domain/transitions";
 
 const line = (...types: EventType[]) => types.map((type, i) => ({ type, seq: i, occurredAt: new Date(i * 1000) }));
 const at = (s: number) => new Date(s * 1000);
@@ -35,6 +35,15 @@ describe("transições", () => {
   it("permite preencher a lacuna deixada por uma invalidação", () => {
     const events = line("entered_dev", "pr_opened", "entered_qa").map((e, i) => ({ ...e, invalidated: i === 1 }));
     expect(canInsert(events, "pr_opened", at(1.5)).ok).toBe(true);
+  });
+  it("arrastar entre colunas vira um único evento, sem pular etapa nem voltar", () => {
+    expect(moveEvent("in_dev", "pr_open", "dev")).toBe("pr_opened");
+    expect(moveEvent("returned", "qa_queue", "dev")).toBe("entered_qa");
+    expect(moveEvent("in_qa", "returned", "qa")).toBe("qa_returned");
+    expect(moveEvent("in_dev", "in_qa", "tech_lead")).toBeUndefined();
+    expect(moveEvent("pr_open", "in_dev", "tech_lead")).toBeUndefined();
+    expect(moveEvent("in_qa", "approved", "dev")).toBeUndefined();
+    expect(moveEvent("in_dev", "in_dev", "dev")).toBeUndefined();
   });
   it("ações rápidas dependem de etapa e papel", () => {
     expect(quickActions("in_qa", "qa")).toEqual(["qa_approved", "qa_returned"]);

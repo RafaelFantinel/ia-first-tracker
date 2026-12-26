@@ -44,6 +44,10 @@ export function quickActions(stage: Stage, role: Role): EventType[] {
   return order.filter((t) => canTransition(stage, t) && roleCanRecord(role, t));
 }
 
+/** Evento que leva de uma coluna do quadro a outra; undefined se o movimento não existe ou o papel não pode. */
+export const moveEvent = (from: Stage, to: Stage, role: Role) =>
+  quickActions(from, role).find((t) => targetStage(t) === to);
+
 export interface TimelineEvent {
   type: EventType;
   occurredAt: Date;

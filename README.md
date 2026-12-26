@@ -76,6 +76,12 @@ Os testes de integração **apagam e recriam** o banco de `TEST_DATABASE_URL`, c
 - Os dias de períodos e semanas seguem `APP_TIMEZONE`; os horários na tela seguem o navegador.
 - n menor que 5 recebe o aviso de amostra pequena.
 
+## Quadro
+
+- **Arrastar** um card para outra coluna registra a mesma transição dos botões (no celular, segure o card e arraste). Só vale o passo seguinte do fluxo: pular etapas gravaria tempos falsos. Soltar em "Retorno para dev" pede o motivo.
+- **Desfazer**, logo após mover, invalida o evento com o motivo "Desfeito no quadro"; ele continua no histórico.
+- **Clicar** no card abre a história em um popup, com campos que salvam sozinhos. O endereço ganha `?story=`, então o link pode ser compartilhado.
+
 ## Eventos
 
 `story_events` é a fonte da verdade e `stories.status` é cache, recalculado na mesma transação, com a história travada.

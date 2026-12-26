@@ -1,38 +1,71 @@
 "use client";
-import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import {
-  FLOW_STAGES, COMPLEXITY_LABEL, DEMAND_LABEL, EVENT_ACTION, EVENT_LABEL, LEVEL_LABEL, REASON_LABEL, SEVERITY_LABEL, STAGE_LABEL,
+  FLOW_STAGES, EVENT_ACTION, EVENT_LABEL, REASON_LABEL, SEVERITY_LABEL, STAGE_LABEL,
   type EventType,
 } from "@/domain/constants";
 import { stageTimes } from "@/domain/metrics";
 import { canTransition, quickActions, roleCanRecord } from "@/domain/transitions";
 import type { StoryDetail } from "@/server/stories";
-import { api, useApi, type Json } from "./api";
+import { api, RequestError, useApi, type Json } from "./api";
 import { EventDialog } from "./event-dialog";
 import { dateTime, exact, since } from "./format";
 import { useSquad } from "./squad-context";
-import { StoryForm } from "./story-form";
+import { EditableText, StoryFields, type Save, type StoryValues } from "./story-fields";
 import { Button, Dialog, ErrorNote, Field, inputClass, Panel, SENSITIVE, Tag } from "./ui";
 
 type Event = Json<StoryDetail>["events"][number];
 const NEEDS_DIALOG: EventType[] = ["qa_returned", "defect_escaped", "cancelled"];
 
-export function StoryPage({ storyId }: { storyId: string }) {
+/** Resultado do último salvamento em curso; false = falhou. */
+export type Saving = RefObject<Promise<boolean> | undefined>;
+
+/** Detalhe da história, usado no popup do quadro e na página própria. Os campos salvam ao serem alterados. */
+export function StoryView({ storyId, onChange, saving }: { storyId: string; onChange?: () => void; saving?: Saving }) {
   const { squad, user } = useSquad();
-  const { data: story, error, reload } = useApi<StoryDetail>(`/api/stories/${storyId}`);
-  const [dialog, setDialog] = useState<EventType | "late" | "edit">();
+  const { data: loaded, error, reload } = useApi<StoryDetail>(`/api/stories/${storyId}`);
+  const [edits, setEdits] = useState<Partial<StoryValues>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [dialog, setDialog] = useState<EventType | "late">();
   const [fixing, setFixing] = useState<Event>();
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (!story) return error ? <ErrorNote>{error}</ErrorNote> : <p className="text-muted">Carregando…</p>;
+  // Dado novo do servidor já inclui o que foi salvo.
+  useEffect(() => setEdits({}), [loaded]);
+
+  if (!loaded) return error ? <ErrorNote>{error}</ErrorNote> : <p className="text-muted">Carregando…</p>;
+
+  const story = { ...loaded, ...edits };
+
+  const save: Save = (patch) => {
+    const keys = Object.keys(patch);
+    const run = async () => {
+      setEdits((e) => ({ ...e, ...patch }));
+      setFieldErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !keys.includes(k))));
+      try {
+        await api(`/api/stories/${storyId}`, { method: "PATCH", body: patch });
+        reload();
+        onChange?.();
+        return true;
+      } catch (err) {
+        const { fields, message } = err as RequestError;
+        setEdits((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !keys.includes(k))));
+        setFieldErrors((e) => ({ ...e, ...Object.fromEntries(keys.map((k) => [k, fields[k] ?? message])) }));
+        return false;
+      }
+    };
+    const result = run();
+    if (saving) saving.current = result;
+    return result;
+  };
 
   const done = () => {
     setDialog(undefined);
     setFixing(undefined);
     setActionError("");
     reload();
+    onChange?.();
   };
   async function act(type: EventType) {
     if (NEEDS_DIALOG.includes(type)) return setDialog(type);
@@ -66,25 +99,21 @@ export function StoryPage({ storyId }: { storyId: string }) {
     ) : (
       "–"
     );
-  const facts: [string, React.ReactNode][] = [
-    ["Dev", `${story.developerName}${story.developerLevel ? ` (${LEVEL_LABEL[story.developerLevel]})` : ""}`],
-    ["Tipo", DEMAND_LABEL[story.demandType]],
-    ["Complexidade", COMPLEXITY_LABEL[story.complexity]],
-    ["Skill", story.skillUsed ?? "–"],
-    ["Evidência de teste", story.hasTestEvidence ? "Sim" : "Não"],
-    ["Plano revisado pelo tech lead", story.planReviewedByLead ? "Sim" : "Não"],
-    ["Referência externa", link(story.externalUrl, story.externalKey ?? "Abrir")],
-    ["PR", link(story.prUrl, "Abrir PR")],
-  ];
-  if (story.externalKey && !story.externalUrl) facts[6]![1] = story.externalKey;
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <div>
-        <Link href={`/squads/${squad.id}`} className="text-muted underline underline-offset-2">
-          Quadro
-        </Link>
-        <h1 className="mt-1 text-xl font-semibold">{story.title}</h1>
+        <h1>
+          <EditableText
+            label="Título"
+            value={story.title}
+            required
+            maxLength={160}
+            error={fieldErrors.title}
+            onSave={(title) => save({ title: title! })}
+            className="-mx-2 w-[calc(100%+1rem)] rounded-md border border-transparent bg-transparent px-2 py-1 text-xl font-semibold hover:border-line focus:bg-card"
+          />
+        </h1>
         <p className="mt-1 text-muted">
           <strong className="font-medium text-ink">{STAGE_LABEL[story.status]}</strong> há {since(story.stageSince, Date.now())}
         </p>
@@ -101,7 +130,6 @@ export function StoryPage({ storyId }: { storyId: string }) {
           </Button>
         ))}
         <Button onClick={() => setDialog("late")}>Registrar evento retroativo</Button>
-        <Button onClick={() => setDialog("edit")}>Editar</Button>
       </div>
       <ErrorNote>{actionError || error}</ErrorNote>
       {!story.timelineConsistent && (
@@ -151,16 +179,9 @@ export function StoryPage({ storyId }: { storyId: string }) {
             })}
           </ol>
         </Panel>
-        <div className="space-y-4">
-          <Panel title="Dados">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-              {facts.map(([k, v]) => (
-                <div key={k} className="contents">
-                  <dt className="text-muted">{k}</dt>
-                  <dd className="min-w-0 break-words">{v}</dd>
-                </div>
-              ))}
-            </dl>
+        <div className="order-first space-y-4 md:order-none">
+          <Panel title="Dados" note="As alterações são salvas automaticamente.">
+            <StoryFields story={story} errors={fieldErrors} save={save} />
           </Panel>
           <Panel title="Tempo por etapa" note="Horas corridas, somando todas as passagens.">
             {!times && <p className="text-muted">Indisponível até a lacuna na linha do tempo ser corrigida.</p>}
@@ -209,8 +230,7 @@ export function StoryPage({ storyId }: { storyId: string }) {
           </Panel>
         </div>
       </div>
-      {dialog === "edit" && <StoryForm story={story} onClose={() => setDialog(undefined)} onDone={done} />}
-      {dialog && dialog !== "edit" && (
+      {dialog && (
         <EventDialog
           storyId={storyId}
           storyTitle={story.title}
